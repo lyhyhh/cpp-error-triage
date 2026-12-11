@@ -195,87 +195,38 @@ def endl_depths(code: str) -> list[int]:
 
 
 def ast_features(code: str) -> dict:
-    """提取能反映「思路」的语法特征，不看具体数值，只看结构写法"""
+    """提取归因规则真正用到的三个结构特征。
+
+    循环条件不在这里提取 —— 那需要「嵌套层级 + 外层变量」的上下文，
+    由 loop_specs() 单独负责。
+    """
     src = code.encode("utf-8")
-    tree = _PARSER.parse(src)
-    feats = {
-        "for_conds": [],
-        "while_conds": [],
-        "uninit_decls": [],
-        "subscripts": [],
-        "int_div": [],
-        "loop_vars": set(),
-        "output_stmts": [],
-        "cin_vars": [],
-    }
+    feats = {"uninit_decls": [], "subscripts": [], "cin_vars": []}
 
-    for node in _walk(tree.root_node):
+    for node in _walk(_PARSER.parse(src).root_node):
         t = node.type
-
-        if t in ("for_statement", "while_statement"):
-            cond = node.child_by_field_name("condition")
-            if cond is not None:
-                c = re.sub(r"\s+", " ", _text(src, cond)).strip()
-                key = "for_conds" if t == "for_statement" else "while_conds"
-                feats[key].append(c)
-            # 收集循环变量名
-            if t == "for_statement":
-                init = node.child_by_field_name("initializer")
-                if init is not None:
-                    for m in re.finditer(r"\b([A-Za-z_]\w*)\s*=", _text(src, init)):
-                        feats["loop_vars"].add(m.group(1))
-
-        elif t == "declaration":
-            # int x;  → 未初始化（没有 init_declarator 子节点）
-            has_init = any(ch.type == "init_declarator" for ch in node.children)
-            if not has_init:
+        if t == "declaration":
+            # int x;  → 没有 init_declarator 就是没赋初值
+            if not any(ch.type == "init_declarator" for ch in node.children):
                 txt = re.sub(r"\s+", " ", _text(src, node)).strip()
-                # 函数声明、数组声明不算
                 if "(" not in txt and txt not in feats["uninit_decls"]:
                     feats["uninit_decls"].append(txt)
-
         elif t == "subscript_expression":
-            idx = node.child_by_field_name("index")
-            if idx is not None:
-                feats["subscripts"].append(re.sub(r"\s+", " ", _text(src, idx)).strip())
-
+            # 下标在 subscript_argument_list 里，节点上并没有 index 字段
+            for sub in node.children:
+                if sub.type == "subscript_argument_list":
+                    for arg in sub.children:
+                        if arg.type not in ("[", "]"):
+                            feats["subscripts"].append(_text(src, arg).strip())
         elif t == "binary_expression":
             op = node.child_by_field_name("operator")
-            if op is not None:
-                optxt = _text(src, op).strip()
-                if optxt == "/":
-                    feats["int_div"].append(re.sub(r"\s+", " ", _text(src, node)).strip())
-                elif optxt == ">>":
-                    left = node.child_by_field_name("left")
-                    right = node.child_by_field_name("right")
-                    if left is not None and right is not None and "cin" in _text(src, left):
-                        feats["cin_vars"].append(_text(src, right).strip())
+            left = node.child_by_field_name("left")
+            right = node.child_by_field_name("right")
+            if op is not None and _text(src, op).strip() == ">>" \
+                    and left is not None and right is not None and "cin" in _text(src, left):
+                feats["cin_vars"].append(_text(src, right).strip())
 
-        elif t == "call_expression":
-            txt = re.sub(r"\s+", " ", _text(src, node)).strip()
-            if txt.startswith(("cout", "printf", "puts")):
-                feats["output_stmts"].append(txt)
-
-    feats["loop_vars"] = sorted(feats["loop_vars"])
     return feats
-
-
-def _flatten(feats: dict) -> set[str]:
-    """把 for/while 条件压成一个集合，便于做差"""
-    return set(feats["for_conds"]) | set(feats["while_conds"])
-
-
-def _boundary_hint(ref_cond: str, kid_cond: str) -> str:
-    """把两个条件字符串翻译成一句人话"""
-    if "<=" in ref_cond and "<=" not in kid_cond:
-        return "边界少了等号"
-    if "<" in kid_cond and "<=" in ref_cond:
-        return "边界少了等号"
-    if ">=" in ref_cond and ">=" not in kid_cond:
-        return "边界少了等号"
-    if "i++" in ref_cond and "++i" not in kid_cond:
-        return "循环变量更新方式不同"
-    return "循环条件与参考写法不同"
 
 
 def line_of(code: str, needle: str) -> int:
@@ -482,15 +433,23 @@ def diagnose_by_ast(ref_code: str, kid_code: str) -> list[tuple[str, str, int]]:
                          line_of(kid_code, decl)))
             break
 
-    # ③ 数组下标偏移
+    # ③ 数组下标：只比「有没有 ±1 这类偏移」，不比变量名
+    #    学生把 i 写成 j、把 a[x][y] 写成 a[f][g]，都是改名，不是错
     if ref["subscripts"] and kid["subscripts"]:
-        if set(kid["subscripts"]) - set(ref["subscripts"]) and set(ref["subscripts"]) - set(kid["subscripts"]):
-            tips.append((
-                "数组下标",
-                f"下标写法不同：你用的是 [{', '.join(kid['subscripts'][:3])}]，"
-                f"参考写法是 [{', '.join(ref['subscripts'][:3])}]（注意下标从 0 开始）",
-                line_of(kid_code, f"[{kid['subscripts'][0]}]"),
-            ))
+        def offsets(feats: dict) -> list[int]:
+            out = []
+            for expr in feats["subscripts"]:
+                m = re.search(r"([+-])\s*(\d+)\s*$", expr)
+                out.append((-1 if m.group(1) == "-" else 1) * int(m.group(2)) if m else 0)
+            return out
+
+        extra = set(offsets(kid)) - set(offsets(ref))
+        if extra:
+            delta = sorted(extra)[0]
+            tips.append(("数组下标",
+                         f"数组下标多了一个 {delta:+d} 的偏移，"
+                         f"检查是不是从 0 开始、或者多减了 1",
+                         line_of(kid_code, "[")))
 
     # ⑤ 换行的位置（嵌套循环里最隐蔽的错）
     ref_depths = endl_depths(ref_code)
@@ -569,11 +528,6 @@ def humanize_compile_error(msg: str) -> str:
 
 
 # ---------------------------------------------------------------- 4. 输出对齐
-def _tokenize_output(s: str) -> list[str]:
-    """按行和空白切成 token，保留行结构"""
-    return [t for t in re.split(r"(\s+)", s.strip()) if t.strip()]
-
-
 def align_output(expected: str, actual: str) -> dict:
     """按行做最长公共子序列对齐，找输出第一处分叉。
 

@@ -445,10 +445,10 @@ def diagnose_by_ast(ref_code: str, kid_code: str) -> list[tuple[str, str, int]]:
 
         extra = set(offsets(kid)) - set(offsets(ref))
         if extra:
-            delta = sorted(extra)[0]
             tips.append(("数组下标",
-                         f"数组下标多了一个 {delta:+d} 的偏移，"
-                         f"检查是不是从 0 开始、或者多减了 1",
+                         "用了带偏移的下标（比如 [i-1]、[i+1]）去读边界外的格子，"
+                         "注意数组有没有开够：a[n][m] 这种要用 a[n+1][m+1]，"
+                         "否则 a[0][j]、a[n+1][j] 会读到别的变量",
                          line_of(kid_code, "[")))
 
     # ⑤ 换行的位置（嵌套循环里最隐蔽的错）

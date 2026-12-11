@@ -1,0 +1,21 @@
+{
+  "id": "scenery",
+  "title": "风景点",
+  "level": "C++ 四五级 · 二维数组",
+  "statement": "N 行 M 列的格子（# 或 .），统计「本身是 . 且上下左右四个方向也都是 .」的格子数",
+  "reference": "#include<bits/stdc++.h>\nusing namespace std;\nint n,m,a[55][55],ans;\nchar c;\nint main()\n{\n    cin>>n>>m;\n    for(int i=1;i<=n;i++)\n        for(int j=1;j<=m;j++)\n        {\n            cin>>c;\n            if(c=='.') a[i][j]=0;\n            else a[i][j]=1;\n        }\n    \n    for(int i=1;i<=n;i++)\n        for(int j=1;j<=m;j++)\n            a[i][0]+=a[i][j];\n    \n    for(int j=1;j<=m;j++)\n        for(int i=1;i<=n;i++)\n            a[n+1][j]+=a[i][j];\n    \n    for(int i=1;i<=n;i++)\n    {\n        if(a[i][0]==0)\n            for(int j=1;j<=m;j++)\n                if(a[n+1][j]==0)\n                    ans++;\n    }\n    cout<<ans;\n    return 0;\n}\n",
+  "cases": [
+    {
+      "stdin": "6 9\n..#......\n.........\n.###..#..\n.#.##..#.\n...#..#..\n.........\n",
+      "expected": "6"
+    },
+    {
+      "stdin": "1 1\n.\n",
+      "expected": "1"
+    },
+    {
+      "stdin": "2 2\n..\n..\n",
+      "expected": "4"
+    }
+  ]
+}

@@ -125,6 +125,17 @@ if os.path.isdir("real1225/blocks"):
         check(f"真实/{who} 不瞎归因", rb.category in ("逻辑错误", ""), rb.category)
         check(f"真实/{who} 仍判出结果不对", rb.status != PASS, rb.status)
 
+# 风景点题：1号用 1 起始下标访问声明为 a[n][m] 的数组（越界），
+# 2号代码没写完（没有输出）。两份都不能靠瞎猜归因。
+if os.path.isdir("real1225/view"):
+    st = Task.from_dict(json.load(open("tasks/scenery.json", encoding="utf-8")))
+    r = analyze(st, "风景1号", open("real1225/view/01_1号同学_风景点_20分.cpp", encoding="utf-8").read())
+    check("真实/风景1号 归因到数组下标", r.category == "数组下标", r.category)
+    check("真实/风景1号 提到数组开够大小", "开够" in r.message, r.message[-40:])
+
+    r = analyze(st, "风景2号", open("real1225/view/02_2号同学_风景点_0分.cpp", encoding="utf-8").read())
+    check("真实/风景2号 判出无输出", "0 行" in r.message, r.message[:40])
+
 # ---- 5. 导入工具（平台复制的脏数据）----
 from import_helper import clean
 

@@ -18,6 +18,18 @@ python3 triage.py --task tasks/triangle.json --students samples/
 # 报告在 out/report.html，浏览器直接打开
 ```
 
+**代码是从平台复制下来的？先清洗：**
+
+```bash
+# 一个学生一个 .txt，丢进目录，批量转成 .cpp
+python3 import_helper.py 我的学生代码/
+
+# 先看看转成什么样，不写文件
+python3 import_helper.py 张三.txt --dry-run
+```
+
+会自动去掉 `1 |`、`1.`、`1、` 这类行号前缀，把全角括号/分号转成半角，去掉 markdown 围栏。
+
 换成自己班的代码：
 
 ```bash
@@ -130,7 +142,8 @@ python3 selftest.py      # 18 条断言，防误报 + 防漏报
 ```
 cpp-error-triage/
 ├── triage.py            # CLI + HTML 报告
-├── selftest.py          # 回归测试（18 条断言）
+├── selftest.py          # 回归测试（21 条断言）
+├── import_helper.py     # 清洗平台复制的代码（行号、全角符号）
 ├── ADR.md               # 架构决策记录：为什么这么设计、哪里翻过车、怎么证明改对了
 ├── 面试笔记.md           # 30 秒版 / 两分钟版 / 五问 / 三坑
 ├── analyzer.py          # 编译、执行、AST 归因、输出对齐

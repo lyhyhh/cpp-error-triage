@@ -96,7 +96,19 @@ for f, want in expectations:
     check(f"抓到正确归因：{f.split('_')[1][:6]} → {want}", hit,
           f"category={r.category} msg={r.message[:40]}")
 
-# ---- 5. 结果稳定 ----
+# ---- 5. 导入工具（平台复制的脏数据）----
+from import_helper import clean
+
+c, _ = clean("1 | #include <iostream>\n2 | int main(){return 0;}\n")
+check("导入：去掉行号前缀", "1 |" not in c and "#include" in c, c[:30])
+
+c, _ = clean("int a；\nfor（int i=0；i<3；i++）{}\n")
+check("导入：全角符号转半角", "；" not in c and "（" not in c, c[:40])
+
+c, _ = clean("```cpp\nint main(){}\n```\n")
+check("导入：去掉 markdown 围栏", "```" not in c, c[:30])
+
+# ---- 6. 结果稳定 ----
 passed = sum(1 for f in ["samples/s01_陈晓.cpp"] if analyze(TASK, f, open(f, encoding="utf-8").read()).status == PASS)
 check("满分代码判通过", passed == 1)
 

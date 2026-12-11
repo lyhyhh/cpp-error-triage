@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""selftest.py — 回归测试
+
+跑法：
+    python3 selftest.py
+
+为什么必须有这个文件：
+归因规则是启发式的，很容易「修好一个、弄坏两个」。下面这几条断言里，
+前三条是防误报的——它们对应的是真实课堂上一定会出现的写法：
+变量改名、IDE 格式化加空格、用不同算法但结果正确。
+误报比漏报严重得多：漏报老师自己还能看出来，误报一次老师就不信这个工具了。
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+
+from analyzer import PASS, Task, analyze, diagnose_by_ast
+
+TASK = Task.from_dict(json.load(open("tasks/triangle.json", encoding="utf-8")))
+REF = TASK.reference
+
+# 学生把 n 改名成 a，逻辑正确，唯一真错是 endl 放进了内层循环
+RENAMED = '''#include <iostream>
+using namespace std;
+int main(){
+    int a;
+    cin>>a;
+    for(int i=1;i<=a;i++){
+        for(int j=1;j<=i;j++){
+            cout<<"*"<<endl;
+        }
+    }
+    return 0;
+}
+'''
+
+# 完全正确，只是 IDE 格式化后条件里带空格
+SPACED = '''#include <iostream>
+using namespace std;
+int main(){
+    int n;
+    cin>>n;
+    for(int i = 1; i <= n; i ++){
+        for(int j = 1; j <= i; j ++){
+            cout<<"*";
+        }
+        cout<<endl;
+    }
+    return 0;
+}
+'''
+
+cases: list[tuple[str, bool, str]] = []
+
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    cases.append((name, ok, detail))
+
+
+# ---- 1. 防误报：变量改名 ----
+tips = diagnose_by_ast(REF, RENAMED)
+names = [t[0] for t in tips]
+check("变量改名 n→a 不误报循环边界", "循环边界" not in names, str(names))
+check("变量改名 n→a 不误报读入变量", "读入变量错" not in names, str(names))
+check("变量改名后仍能抓到真错（endl 位置）", "换行位置" in names, str(names))
+
+# ---- 2. 防误报：空格 / 格式化 ----
+tips = diagnose_by_ast(REF, SPACED)
+check("条件带空格不产生任何误报", tips == [], str([t[0] for t in tips]))
+
+# ---- 3. 防误报：等价解法 ----
+for f, label in [("samples/s16_林川.cpp", "while 双层"),
+                 ("samples/s17_苏行.cpp", "for 从 0 起"),
+                 ("samples/s18_安迪.cpp", "string 拼接")]:
+    r = analyze(TASK, f, open(f, encoding="utf-8").read())
+    check(f"等价解法判通过：{label}", r.status == PASS, f"{r.status} {r.message[:40]}")
+
+# ---- 4. 该抓的错必须抓到 ----
+expectations = [
+    ("samples/s02_李梓.cpp", "循环边界"),      # 内层 j<=n，三角形变矩形
+    ("samples/s03_王浩.cpp", "换行位置"),      # endl 在内层
+    ("samples/s04_张雨.cpp", "语法/符号"),     # 少分号
+    ("samples/s05_刘一.cpp", "死循环"),        # i+1 不更新
+    ("samples/s06_赵嘉.cpp", "循环变量重名"),  # 内外都用 i
+    ("samples/s07_孙悦.cpp", "循环边界"),      # i<n 少一轮
+    ("samples/s11_冯佳.cpp", "缺少换行"),
+    ("samples/s13_许洋.cpp", "运行时崩溃"),    # 栈溢出
+    ("samples/s14_邓可.cpp", "读入变量错"),    # cin>>i 然后 i 被 for 覆盖
+    ("samples/s15_曾曦.cpp", "中文符号"),      # 全角 ＊
+]
+for f, want in expectations:
+    r = analyze(TASK, f, open(f, encoding="utf-8").read())
+    hit = want in r.category or want in r.message
+    check(f"抓到正确归因：{f.split('_')[1][:6]} → {want}", hit,
+          f"category={r.category} msg={r.message[:40]}")
+
+# ---- 5. 结果稳定 ----
+passed = sum(1 for f in ["samples/s01_陈晓.cpp"] if analyze(TASK, f, open(f, encoding="utf-8").read()).status == PASS)
+check("满分代码判通过", passed == 1)
+
+# ---- 输出 ----
+fails = [c for c in cases if not c[1]]
+for name, ok, detail in cases:
+    if not ok:
+        print(f"  ✗ {name}　{detail}")
+
+print(f"\n{len(cases) - len(fails)}/{len(cases)} 通过", end="")
+if fails:
+    print("　有失败项")
+    sys.exit(1)
+print("　全部通过")

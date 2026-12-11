@@ -1,0 +1,21 @@
+{
+  "id": "cpp1-l10-triangle",
+  "title": "星号三角形",
+  "level": "C++ 一级 · 第10课 双重循环",
+  "statement": "输入一个正整数 N（1~20），输出 N 行左对齐三角形：第 i 行有 i 个星号。样例 N=4 → 四行依次是 * / ** / *** / ****",
+  "reference": "#include <iostream>\nusing namespace std;\nint main(){\n    int n;\n    cin>>n;\n    for(int i=1;i<=n;i++){\n        for(int j=1;j<=i;j++){\n            cout<<\"*\";\n        }\n        cout<<endl;\n    }\n    return 0;\n}\n",
+  "cases": [
+    {
+      "stdin": "4\n",
+      "expected": "*\n**\n***\n****\n"
+    },
+    {
+      "stdin": "1\n",
+      "expected": "*\n"
+    },
+    {
+      "stdin": "3\n",
+      "expected": "*\n**\n***\n"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "cpp1-l10-matrix",
+  "title": "星号矩阵",
+  "level": "C++ 一级 · 第10课 双重循环",
+  "statement": "输入两个正整数 N 和 M（1~20），输出 N 行 M 列的星号矩阵",
+  "reference": "#include <iostream>\nusing namespace std;\nint main(){\n    int n, m;\n    cin>>n>>m;\n    for(int i=1;i<=n;i++){\n        for(int j=1;j<=m;j++){\n            cout<<\"*\";\n        }\n        cout<<endl;\n    }\n    return 0;\n}\n",
+  "cases": [
+    {
+      "stdin": "3 4\n",
+      "expected": "****\n****\n****\n"
+    },
+    {
+      "stdin": "1 1\n",
+      "expected": "*\n"
+    },
+    {
+      "stdin": "2 3\n",
+      "expected": "***\n***\n"
+    }
+  ]
+}

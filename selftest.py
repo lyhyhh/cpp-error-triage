@@ -96,6 +96,22 @@ for f, want in expectations:
     check(f"抓到正确归因：{f.split('_')[1][:6]} → {want}", hit,
           f"category={r.category} msg={r.message[:40]}")
 
+# ---- 4b. 真实数据（/mnt/c/Users/86183/Desktop/题目.txt）----
+# 这两条锁住真实课堂打出来的误报，别再犯
+import os
+if os.path.isdir("real1225"):
+    rt = Task.from_dict(json.load(open("tasks/martix.json", encoding="utf-8")))
+
+    r2 = analyze(rt, "2号", open("real1225/02_2号同学_平台0分.cpp", encoding="utf-8").read())
+    check("真实/2号 归因是累加未清零", r2.category == "累加未清零", r2.category)
+    check("真实/2号 不误报变量未初始化", "未初始化" not in r2.message, r2.message[:50])
+
+    # 1 号是 0 起始遍历可行起点、标准答案 1 起始遍历所有点，两种思路，
+    # 工具判不出差异就必须闭嘴，不许瞎报「边界符号不对」
+    r1 = analyze(rt, "1号", open("real1225/01_1号同学_平台50分.cpp", encoding="utf-8").read())
+    check("真实/1号 不误报循环边界", r1.category != "循环边界", r1.category)
+    check("真实/1号 仍能判出结果不对", r1.status != PASS, r1.status)
+
 # ---- 5. 导入工具（平台复制的脏数据）----
 from import_helper import clean
 

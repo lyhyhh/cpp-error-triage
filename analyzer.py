@@ -318,6 +318,30 @@ def _cond_sig(cond: str, outer_vars: set[str]) -> tuple:
     return (op, role(left), role(right))
 
 
+def _loop_equiv(a: dict, b: dict) -> bool:
+    """判断两个循环的「迭代区间」是否等价。
+
+    0 起始 + `<n` 和 1 起始 + `<=n` 都跑 n 次，是完全等价的写法。
+    学生写 0-based、标准答案写 1-based，是极常见的组合，绝不能报错。
+    """
+    def canon(sp: dict) -> tuple:
+        op, l, r = sp["sig"]
+        st = sp["start"]
+        if st == "1" and op == "<=":
+            return ("<", "ZERO", l, r)      # 1 起始 <=  等价于 0 起始 <
+        if st == "0" and op == "<":
+            return ("<", "ZERO", l, r)
+        if st == "0" and op == "<=":
+            return ("<=", "ZERO", l, r)
+        if st == "?":
+            # 起点是变量（x=i），此时 < 和 <= 差一个还是差一个表达式说不准，
+            # 只比操作数角色，不比符号，宁可漏报
+            return ("~", "?", l, r)
+        return (op, st, l, r)
+
+    return canon(a) == canon(b)
+
+
 def loop_specs(code: str) -> list[dict]:
     """按出现顺序提取每个循环的 (深度, 原始条件, 语义签名, 行号)"""
     src = code.encode("utf-8")
@@ -330,12 +354,14 @@ def loop_specs(code: str) -> list[dict]:
             if cond_node is not None:
                 raw = re.sub(r"\s+", "", _text(src, cond_node))
                 init_node = node.child_by_field_name("initializer")
-                own_vars = set(re.findall(
-                    r"\b([A-Za-z_]\w*)\s*=", _text(src, init_node))) if init_node is not None else set()
+                init_txt = _text(src, init_node) if init_node is not None else ""
+                own_vars = set(re.findall(r"\b([A-Za-z_]\w*)\s*=", init_txt))
+                sm = re.search(r"=\s*(-?\d+)", init_txt)
                 specs.append({
                     "depth": depth,
                     "cond": raw,
                     "sig": _cond_sig(raw, outer_vars),
+                    "start": sm.group(1) if sm else "?",
                     "line": node.start_point[0] + 1,
                     "vars": sorted(own_vars),
                 })
@@ -354,6 +380,46 @@ def loop_specs(code: str) -> list[dict]:
     return specs
 
 
+def accum_info(code: str) -> dict[str, dict[str, list[int]]]:
+    """找每个变量的「累加位置」和「清零位置」各自的循环深度。
+
+    嵌套循环里最隐蔽也最高频的一类错：sum 声明时赋了 0，但循环里从不清零，
+    第二轮开始就在上一轮的结果上继续加。输出会大得离谱，但代码看着完全正常。
+
+    判据：累加发生在循环内（深度 > 0），而清零只发生在循环外（深度 0）→ 错。
+    """
+    src = code.encode("utf-8")
+    tree = _PARSER.parse(src)
+    info: dict[str, dict[str, list[int]]] = {}
+
+    def slot(v: str) -> dict[str, list[int]]:
+        return info.setdefault(v, {"acc": [], "reset": []})
+
+    def rec(node, depth: int) -> None:
+        if node.type in ("for_statement", "while_statement", "do_statement"):
+            for ch in node.children:
+                rec(ch, depth + 1)
+            return
+
+        txt = re.sub(r"\s+", "", _text(src, node))
+        if node.type == "assignment_expression":
+            if m := re.match(r"^([A-Za-z_]\w*)\+=", txt):
+                slot(m.group(1))["acc"].append(depth)
+            elif m := re.match(r"^([A-Za-z_]\w*)=\1\+", txt):
+                slot(m.group(1))["acc"].append(depth)
+            elif m := re.match(r"^([A-Za-z_]\w*)=0$", txt):
+                slot(m.group(1))["reset"].append(depth)
+        elif node.type == "init_declarator":
+            if m := re.match(r"^([A-Za-z_]\w*)=0$", txt):
+                slot(m.group(1))["reset"].append(depth)
+
+        for ch in node.children:
+            rec(ch, depth)
+
+    rec(tree.root_node, 0)
+    return info
+
+
 def diagnose_by_ast(ref_code: str, kid_code: str) -> list[tuple[str, str, int]]:
     """对比参考代码与学生代码的语法特征，产出 [(错误类别, 人话诊断, 行号)]"""
     ref = ast_features(ref_code)
@@ -364,9 +430,8 @@ def diagnose_by_ast(ref_code: str, kid_code: str) -> list[tuple[str, str, int]]:
     ref_specs = loop_specs(ref_code)
     kid_specs = loop_specs(kid_code)
     if ref_specs and kid_specs and len(ref_specs) == len(kid_specs):
-        for a, b in zip(ref_specs, kid_specs):
-            if a["sig"] == b["sig"]:
-                continue
+        diffs = [(a, b) for a, b in zip(ref_specs, kid_specs) if not _loop_equiv(a, b)]
+        for a, b in diffs[:2]:   # 最多报两处，再多就是噪音
             rop, rl, rr = a["sig"]
             kop, kl, kr = b["sig"]
             lvl = a["depth"] + 1
@@ -385,15 +450,19 @@ def diagnose_by_ast(ref_code: str, kid_code: str) -> list[tuple[str, str, int]]:
                              f"第 {lvl} 层循环用了和外层一样的变量名，会把外层循环搞乱："
                              f"你写的是 ({b['cond']})，参考是 ({a['cond']})",
                              b["line"]))
-            break
 
-    # ② 变量未初始化
+    # ② 变量未初始化：必须是「这个变量自己没初值，又直接被 += 累积」
+    #    否则 int a[101][101] 这种「先声明后 cin 赋值」的数组会被误伤
+    acc = accum_info(kid_code)
+    acc_vars = {v for v, d in acc.items() if d["acc"]}
     ref_uninit = set(ref["uninit_decls"])
-    new_uninit = [d for d in kid["uninit_decls"] if d not in ref_uninit]
-    if new_uninit and any(op in kid_code for op in ("+=", "sum", "cnt", "total", "ans")):
-        tips.append(("变量未初始化",
-                     f"{new_uninit[0]} 声明时没有赋初值，累加会从随机值开始",
-                     line_of(kid_code, new_uninit[0])))
+    for decl in (d for d in kid["uninit_decls"] if d not in ref_uninit):
+        hit = next((v for v in re.findall(r"[A-Za-z_]\w*", decl) if v in acc_vars), None)
+        if hit:
+            tips.append(("变量未初始化",
+                         f"{hit} 声明时没有赋初值就被累加，结果会从内存里的随机值开始",
+                         line_of(kid_code, decl)))
+            break
 
     # ③ 数组下标偏移
     if ref["subscripts"] and kid["subscripts"]:
@@ -441,6 +510,22 @@ def diagnose_by_ast(ref_code: str, kid_code: str) -> list[tuple[str, str, int]]:
                          f"cin 读进了 {bad[0]}，但 {bad[0]} 紧接着被 for 重新赋值为 1，"
                          f"读进来的数丢了",
                          line_of(kid_code, "cin")))
+
+    # ⑦ 累加变量没在循环里清零（嵌套循环里最高频的隐性错）
+    for var, d in acc.items():
+        if not d["acc"] or max(d["acc"]) == 0:
+            continue
+        if d["reset"] and max(d["reset"]) == 0:
+            tips.append(("累加未清零",
+                         f"{var} 只在循环外赋过一次 0，循环里一直在往上加，"
+                         f"第二轮起结果就不对了",
+                         line_of(kid_code, f"{var}+=") or line_of(kid_code, var + "=")))
+            break
+        if not d["reset"]:
+            tips.append(("累加未清零",
+                         f"{var} 从来没被清零过，所有轮次的结果会串在一起",
+                         line_of(kid_code, var + "+=")))
+            break
 
     return tips
 

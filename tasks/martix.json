@@ -1,0 +1,21 @@
+{
+  "id": "max-submatrix",
+  "title": "最大的子方阵（martix）",
+  "level": "C++ 四五级 · 二维数组",
+  "statement": "输入 m n p q，再输入 m 行 n 列矩阵，找出和最大的 p*q 子矩阵，输出「和 左上角行 左上角列」",
+  "reference": "#include <iostream>\nusing namespace std;\n\nint main()\n{\n    int a[55][55] = {},n,m,p,q,i,j,x,y,maxsum=0,sum,maxi,maxj;\n    cin>>m>>n>>p>>q;\n    for(i=1;i<=m;i++) \n      for (j=1;j<=n;j++) cin>>a[i][j];\n         \n    for(i=1;i<=m;i++) \n      for (j=1;j<=n;j++)\n      {\n      sum=0;\n      for(x=i;x<=i+p-1;x++) \n          for (y=j;y<=j+q-1;y++) \n            sum+=a[x][y];\n        if(sum>maxsum)\n        {\n        maxsum=sum;\n        maxi=i,maxj=j;\n        }\n      }\n    cout<<maxsum<<\" \"<<maxi<<\" \"<<maxj;\n    return 0;\n}\n",
+  "cases": [
+    {
+      "stdin": "4 5 2 3\n1 2 3 4 5\n5 100 3 2 1\n6 7 8 9 10\n10 9 8 7 6\n",
+      "expected": "129 2 1"
+    },
+    {
+      "stdin": "4 5 2 2\n1 1 1 1 1\n1 1 1 1 1\n1 1 1 1 1\n1 1 8 8 1\n",
+      "expected": "18 3 3"
+    },
+    {
+      "stdin": "4 5 2 2\n1 1 1 8 8\n1 1 1 1 1\n1 1 1 1 1\n1 1 1 1 1\n",
+      "expected": "18 1 4"
+    }
+  ]
+}

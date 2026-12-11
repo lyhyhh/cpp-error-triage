@@ -101,13 +101,13 @@ import os
 if os.path.isdir("real1225"):
     rt = Task.from_dict(json.load(open("tasks/martix.json", encoding="utf-8")))
 
-    r2 = analyze(rt, "2号", open("real1225/02_2号同学_平台0分.cpp", encoding="utf-8").read())
+    r2 = analyze(rt, "2号", open("real1225/martix/02_2号同学_平台0分.cpp", encoding="utf-8").read())
     check("真实/2号 归因是累加未清零", r2.category == "累加未清零", r2.category)
     check("真实/2号 不误报变量未初始化", "未初始化" not in r2.message, r2.message[:50])
 
     # 1 号是 0 起始遍历可行起点、标准答案 1 起始遍历所有点，两种思路，
     # 工具判不出差异就必须闭嘴，不许瞎报「边界符号不对」
-    r1 = analyze(rt, "1号", open("real1225/01_1号同学_平台50分.cpp", encoding="utf-8").read())
+    r1 = analyze(rt, "1号", open("real1225/martix/01_1号同学_平台50分.cpp", encoding="utf-8").read())
     check("真实/1号 不误报循环边界", r1.category != "循环边界", r1.category)
     check("真实/1号 仍能判出结果不对", r1.status != PASS, r1.status)
 
@@ -115,6 +115,15 @@ if os.path.isdir("real1225"):
 # 宁可漏报也不误报，但状态层面必须还能判出「死循环」。
 r6 = analyze(TASK, "samples/s06_赵嘉.cpp", open("samples/s06_赵嘉.cpp", encoding="utf-8").read())
 check("死循环样本至少判出超时", r6.category == "死循环", r6.category)
+
+# 积木题两份都是「压根不会做」，工具不许瞎归因
+if os.path.isdir("real1225/blocks"):
+    bt = Task.from_dict(json.load(open("tasks/blocks.json", encoding="utf-8")))
+    for f, who in [("real1225/blocks/03_1号同学_积木_0分.cpp", "积木1号"),
+                   ("real1225/blocks/04_2号同学_积木_0分.cpp", "积木2号")]:
+        rb = analyze(bt, who, open(f, encoding="utf-8").read())
+        check(f"真实/{who} 不瞎归因", rb.category in ("逻辑错误", ""), rb.category)
+        check(f"真实/{who} 仍判出结果不对", rb.status != PASS, rb.status)
 
 # ---- 5. 导入工具（平台复制的脏数据）----
 from import_helper import clean

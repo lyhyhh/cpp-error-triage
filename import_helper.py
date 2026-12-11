@@ -49,15 +49,12 @@ def clean(raw: str) -> tuple[str, dict]:
 
     out_lines = []
     for line in raw.splitlines():
-        original = line
         for pat in LINE_NO_PATTERNS:
-            new = pat.sub("", line, count=1)
-            if new != line:
-                line = new
+            stripped = pat.sub("", line, count=1)
+            if stripped != line:
+                line = stripped
                 stats["line_no_stripped"] += 1
                 break
-        if line != original:
-            pass
         out_lines.append(line)
         stats["lines"] += 1
 

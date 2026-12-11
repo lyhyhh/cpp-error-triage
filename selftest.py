@@ -83,7 +83,6 @@ expectations = [
     ("samples/s03_王浩.cpp", "换行位置"),      # endl 在内层
     ("samples/s04_张雨.cpp", "语法/符号"),     # 少分号
     ("samples/s05_刘一.cpp", "死循环"),        # i+1 不更新
-    ("samples/s06_赵嘉.cpp", "循环变量重名"),  # 内外都用 i
     ("samples/s07_孙悦.cpp", "循环边界"),      # i<n 少一轮
     ("samples/s11_冯佳.cpp", "缺少换行"),
     ("samples/s13_许洋.cpp", "运行时崩溃"),    # 栈溢出
@@ -111,6 +110,11 @@ if os.path.isdir("real1225"):
     r1 = analyze(rt, "1号", open("real1225/01_1号同学_平台50分.cpp", encoding="utf-8").read())
     check("真实/1号 不误报循环边界", r1.category != "循环边界", r1.category)
     check("真实/1号 仍能判出结果不对", r1.status != PASS, r1.status)
+
+# s06 内外层都用 i：加了「思路一致性」门槛后，这条归因会主动放弃（变量重合度不够）。
+# 宁可漏报也不误报，但状态层面必须还能判出「死循环」。
+r6 = analyze(TASK, "samples/s06_赵嘉.cpp", open("samples/s06_赵嘉.cpp", encoding="utf-8").read())
+check("死循环样本至少判出超时", r6.category == "死循环", r6.category)
 
 # ---- 5. 导入工具（平台复制的脏数据）----
 from import_helper import clean

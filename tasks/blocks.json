@@ -1,0 +1,25 @@
+{
+  "id": "blocks",
+  "title": "积木（最少柱子数）",
+  "level": "C++ 四五级 · 贪心",
+  "statement": "N 块积木，第 i 块最多能承受 Ai 块压在上面。全部叠完，最少需要几根柱子。",
+  "reference": "#include<bits/stdc++.h>\nusing namespace std;\nint n,c[1001],a[1001],ans;\nbool t;\nint main()\n{\n\tcin>>n;\n\tfor(int i=1;i<=n;i++)\n\t{\n\t\tcin>>c[i];\n\t\ta[c[i]]++;\n\t}\n\twhile(n>0)\n\t{\n\t\tint f=0;\n\t\tans++;\n\t\tfor(int i=0;i<=1000;)\n\t\t{\n\t\t\tif(a[i]!=0&&i>=f)\n\t\t\t{\n\t\t\t\ta[i]--;\n\t\t\t\tn--;\n\t\t\t\tf++;\n\t\t\t}\n\t\t\telse i++;\n\t\t}\n    }\n    cout<<ans;\n    return 0;\n}\n",
+  "cases": [
+    {
+      "stdin": "5\n1 2 1 2 3\n",
+      "expected": "2"
+    },
+    {
+      "stdin": "10\n1 1 1 1 2 2 2 2 3 3\n",
+      "expected": "3"
+    },
+    {
+      "stdin": "1\n0\n",
+      "expected": "1"
+    },
+    {
+      "stdin": "3\n0 0 0\n",
+      "expected": "3"
+    }
+  ]
+}

@@ -353,6 +353,10 @@ def loop_specs(code: str) -> list[dict]:
             cond_node = node.child_by_field_name("condition")
             if cond_node is not None:
                 raw = re.sub(r"\s+", "", _text(src, cond_node))
+                # while(n>0) 的条件节点会带一层括号，不剥掉会把 "(n" 当成操作数
+                while raw.startswith("(") and raw.endswith(")") \
+                        and raw.count("(") == raw.count(")") and len(raw) > 2:
+                    raw = raw[1:-1]
                 init_node = node.child_by_field_name("initializer")
                 init_txt = _text(src, init_node) if init_node is not None else ""
                 own_vars = set(re.findall(r"\b([A-Za-z_]\w*)\s*=", init_txt))
@@ -426,30 +430,44 @@ def diagnose_by_ast(ref_code: str, kid_code: str) -> list[tuple[str, str, int]]:
     kid = ast_features(kid_code)
     tips: list[tuple[str, str, int]] = []
 
-    # ① 循环结构：比「语义签名」，不比文本
+    # ① 循环结构：比「语义签名」
+    #    门槛：只有两个程序大部分循环结构一致，才逐点归因。
+    #    否则说明是两套完全不同的思路（比如学生压根不会做，随便写了个 n/2），
+    #    这时候逐点对比是瞎报，不如老老实实只说「输出不对」。
     ref_specs = loop_specs(ref_code)
     kid_specs = loop_specs(kid_code)
     if ref_specs and kid_specs and len(ref_specs) == len(kid_specs):
-        diffs = [(a, b) for a, b in zip(ref_specs, kid_specs) if not _loop_equiv(a, b)]
-        for a, b in diffs[:2]:   # 最多报两处，再多就是噪音
-            rop, rl, rr = a["sig"]
-            kop, kl, kr = b["sig"]
-            lvl = a["depth"] + 1
-            if rop != kop:
-                tips.append(("循环边界",
-                             f"第 {lvl} 层循环的边界符号不对：你写的是 ({b['cond']})，"
-                             f"参考是 ({a['cond']})",
-                             b["line"]))
-            elif rr != kr:
-                tips.append(("循环边界",
-                             f"第 {lvl} 层循环的上限应该跟着外层变量走："
-                             f"你写的是 ({b['cond']})，参考是 ({a['cond']})",
-                             b["line"]))
-            elif rl != kl:
-                tips.append(("循环变量重名",
-                             f"第 {lvl} 层循环用了和外层一样的变量名，会把外层循环搞乱："
-                             f"你写的是 ({b['cond']})，参考是 ({a['cond']})",
-                             b["line"]))
+        same = sum(1 for a, b in zip(ref_specs, kid_specs) if _loop_equiv(a, b))
+        # 两道门槛，缺一不可：
+        #  1) 过半循环结构一致 —— 说明是同一套写法
+        #  2) 循环变量名重合度 >= 60% —— 说明学生是照这个思路写的
+        # 只要有一条不满足，就说明是两套不同的解法（甚至压根不会做），
+        # 这时逐位置对比全是噪音，不如闭嘴只说「输出不对」。
+        ref_vars = {v for sp in ref_specs for v in sp["vars"]}
+        kid_vars = {v for sp in kid_specs for v in sp["vars"]}
+        union = ref_vars | kid_vars
+        overlap = len(ref_vars & kid_vars) / len(union) if union else 0.0
+        if same * 2 >= len(ref_specs) and overlap >= 0.6:
+            diffs = [(a, b) for a, b in zip(ref_specs, kid_specs) if not _loop_equiv(a, b)]
+            for a, b in diffs[:2]:   # 最多报两处，再多就是噪音
+                rop, rl, rr = a["sig"]
+                kop, kl, kr = b["sig"]
+                lvl = a["depth"] + 1
+                if rop != kop:
+                    tips.append(("循环边界",
+                                 f"第 {lvl} 层循环的边界符号不对：你写的是 ({b['cond']})，"
+                                 f"参考是 ({a['cond']})",
+                                 b["line"]))
+                elif rr != kr:
+                    tips.append(("循环边界",
+                                 f"第 {lvl} 层循环的上限应该跟着外层变量走："
+                                 f"你写的是 ({b['cond']})，参考是 ({a['cond']})",
+                                 b["line"]))
+                elif rl != kl:
+                    tips.append(("循环变量重名",
+                                 f"第 {lvl} 层循环用了和外层一样的变量名，会把外层循环搞乱："
+                                 f"你写的是 ({b['cond']})，参考是 ({a['cond']})",
+                                 b["line"]))
 
     # ② 变量未初始化：必须是「这个变量自己没初值，又直接被 += 累积」
     #    否则 int a[101][101] 这种「先声明后 cin 赋值」的数组会被误伤
@@ -473,12 +491,6 @@ def diagnose_by_ast(ref_code: str, kid_code: str) -> list[tuple[str, str, int]]:
                 f"参考写法是 [{', '.join(ref['subscripts'][:3])}]（注意下标从 0 开始）",
                 line_of(kid_code, f"[{kid['subscripts'][0]}]"),
             ))
-
-    # ④ 整数除法
-    if not ref["int_div"] and kid["int_div"]:
-        tips.append(("整数除法",
-                     f"{kid['int_div'][0]} 是两个整数相除，结果会被截断成整数",
-                     line_of(kid_code, kid["int_div"][0])))
 
     # ⑤ 换行的位置（嵌套循环里最隐蔽的错）
     ref_depths = endl_depths(ref_code)

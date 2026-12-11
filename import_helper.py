@@ -27,10 +27,10 @@ import sys
 
 # 常见行号前缀： "1 |"  "1|"  "1."  "1、"  "1\t"  " 1 "
 LINE_NO_PATTERNS = [
-    re.compile(r"^\s*\d+\s*[|｜]\s?"),        # 1 |  1｜
-    re.compile(r"^\s*\d+[.、]\s+"),            # 1.   1、
-    re.compile(r"^\s*\d+\s*\t"),               # 1<TAB>
-    re.compile(r"^\s*\d{1,4}\s{2,}\S"),        # 1    #include（两个以上空格）
+    re.compile(r"^\s*\d+\s*[|｜]\s?"),          # 1 |  1｜
+    re.compile(r"^\s*\d+[.、]\s*"),              # 1.   1、
+    re.compile(r"^\s*\d+\s*\t"),                 # 1<TAB>
+    re.compile(r"^\s*\d{1,4}\s{2,}(?=\S)"),      # 1    #include（两个以上空格）
 ]
 
 # 全角符号 → 半角。只处理代码里必然是全角的情况，不碰字符串内容

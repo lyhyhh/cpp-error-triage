@@ -131,6 +131,8 @@ python3 selftest.py      # 18 条断言，防误报 + 防漏报
 cpp-error-triage/
 ├── triage.py            # CLI + HTML 报告
 ├── selftest.py          # 回归测试（18 条断言）
+├── ADR.md               # 架构决策记录：为什么这么设计、哪里翻过车、怎么证明改对了
+├── 面试笔记.md           # 30 秒版 / 两分钟版 / 五问 / 三坑
 ├── analyzer.py          # 编译、执行、AST 归因、输出对齐
 ├── tasks/
 │   └── triangle.json    # 题目定义

@@ -5,6 +5,8 @@
 **只解决一类问题：编译能过、但结果不对的逻辑错误。**
 分号、括号、变量名拼错这类，推给学生用 IDE 的实时波浪线自查——比任何工具都快、都准。
 
+![报告截图](docs/report.png)
+
 ---
 
 ## 快速开始
@@ -48,7 +50,7 @@ pip install "tree-sitter==0.26.1" "tree-sitter-cpp==0.23.4"
 改完代码先跑回归测试：
 
 ```bash
-python3 selftest.py      # 18 条断言，防误报 + 防漏报
+python3 selftest.py      # 32 条断言，防误报 + 防漏报
 ```
 
 ---
@@ -142,7 +144,7 @@ python3 selftest.py      # 18 条断言，防误报 + 防漏报
 ```
 cpp-error-triage/
 ├── triage.py            # CLI + HTML 报告
-├── selftest.py          # 回归测试（21 条断言）
+├── selftest.py          # 回归测试（32 条断言）
 ├── import_helper.py     # 清洗平台复制的代码（行号、全角符号）
 ├── ADR.md               # 架构决策记录：为什么这么设计、哪里翻过车、怎么证明改对了
 ├── 面试笔记.md           # 30 秒版 / 两分钟版 / 五问 / 三坑
